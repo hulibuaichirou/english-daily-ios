@@ -1,0 +1,64 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore app icon from base64 (repo is text-only)
+        run: |
+          python3 - <<'PYEOF'
+          import base64, pathlib
+          icon_dir = pathlib.Path("Assets.xcassets/AppIcon.appiconset")
+          png = icon_dir / "icon-1024.png"
+          if not png.exists():
+              b64 = (icon_dir / "icon-1024.png.b64").read_text()
+              png.write_bytes(base64.b64decode(b64))
+              print("restored", png, png.stat().st_size, "bytes")
+          else:
+              print("icon png already present")
+          PYEOF
+
+      - name: Install XcodeGen
+        run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        run: |
+          xcodebuild \
+            -project EnglishDaily.xcodeproj \
+            -scheme EnglishDaily \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/EnglishDaily.app"
+          test -d "$APP_PATH"
+          rm -rf Payload EnglishDaily-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r EnglishDaily-unsigned.ipa Payload
+          ls -lh EnglishDaily-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EnglishDaily-unsigned-ipa
+          path: EnglishDaily-unsigned.ipa
+          if-no-files-found: error
