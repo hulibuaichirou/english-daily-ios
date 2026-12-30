@@ -117,3 +117,5 @@ Assets.xcassets/                     app 图标（png + icon-1024.png.b64 文本
 - Bundle ID：`com.huli.englishdaily`（签名时可改）
 - 显示名：日常口语
 
+
+<!-- 2.1.1 重新触发云端编译 -->
