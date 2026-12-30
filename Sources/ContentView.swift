@@ -23,6 +23,7 @@ struct ContentView: View {
 struct HomeView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var wordStore: WordStore
+    @EnvironmentObject var syncManager: SyncManager
     @State private var lessonID: Int? = nil
 
     private var lesson: Lesson {
@@ -67,6 +68,7 @@ struct HomeView: View {
                         homeStat(title: "在线句缓存", value: "\(store.onlineSentences.count)句")
                         homeStat(title: "连续打卡", value: "\(store.streak)天")
                     }
+                    syncCard
                     NavigationLink {
                         OnlineSentencesView()
                     } label: {
@@ -96,6 +98,56 @@ struct HomeView: View {
                 if lessonID == nil { lessonID = store.nextLesson.id }
             }
         }
+    }
+
+    /// 在线同步状态卡：app 自动联网同步，这里一眼看到状态，也可手动立即同步。
+    private var syncCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: syncManager.isOnline ? "wifi" : "wifi.slash")
+                    .foregroundColor(syncManager.isOnline ? .green : .orange)
+                Text(syncManager.isOnline ? "在线同步：已联网，自动同步" : "在线同步：当前离线")
+                    .font(.subheadline.bold())
+                Spacer()
+                if syncManager.isSyncing {
+                    ProgressView()
+                }
+                Button("立即同步") {
+                    syncManager.syncNow()
+                }
+                .font(.subheadline.bold())
+                .buttonStyle(.bordered)
+                .disabled(syncManager.isSyncing)
+            }
+            Text(wordStore.isLibraryDownloaded
+                 ? "词库：已下载 \(wordStore.words.count) 词，离线可背"
+                 : "词库：还没下载，联网后会自动下载")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            Text("在线句缓存：\(store.onlineSentences.count) 句（少于 100 句会自动补拉）· 上次同步：\(lastSyncText)")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            if syncManager.isSyncing, wordStore.isDownloading, let fraction = wordStore.downloadFraction {
+                ProgressView(value: fraction)
+            }
+            if !syncManager.syncMessage.isEmpty {
+                Text(syncManager.syncMessage)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .background(Color(.secondarySystemBackground))
+        .cornerRadius(12)
+    }
+
+    private var lastSyncText: String {
+        guard let date = syncManager.lastSyncDate else { return "还没同步过" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日 HH:mm"
+        return formatter.string(from: date)
     }
 
     private func homeStat(title: String, value: String) -> some View {
