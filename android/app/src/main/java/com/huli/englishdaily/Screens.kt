@@ -405,7 +405,7 @@ fun SettingsScreen(
                 options = listOf("10 个", "20 个", "30 个"),
                 selectedIndex = listOf(10, 20, 30).indexOf(store.dailyNewCount).coerceAtLeast(0),
                 modifier = Modifier.fillMaxWidth(),
-            ) { store.setDailyNewCount(listOf(10, 20, 30)[it]) }
+            ) { store.updateDailyNewCount(listOf(10, 20, 30)[it]) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("练习量", fontSize = 16.sp, color = InkDark)
@@ -413,7 +413,7 @@ fun SettingsScreen(
                 options = listOf("轻量（每课4句）", "完整（每课8句）"),
                 selectedIndex = store.mode.ordinal,
                 modifier = Modifier.fillMaxWidth(),
-            ) { store.setMode(StudyMode.entries[it]) }
+            ) { store.updateMode(StudyMode.entries[it]) }
         }
 
         SectionHeader("内容与进度")

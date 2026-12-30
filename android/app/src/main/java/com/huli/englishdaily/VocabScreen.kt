@@ -185,7 +185,7 @@ fun VocabScreen(store: AppStore, speak: (String, Boolean) -> Unit) {
                 options = listOf("10 个", "20 个", "30 个"),
                 selectedIndex = listOf(10, 20, 30).indexOf(store.dailyNewCount).coerceAtLeast(0),
                 modifier = Modifier.fillMaxWidth(),
-            ) { store.setDailyNewCount(listOf(10, 20, 30)[it]) }
+            ) { store.updateDailyNewCount(listOf(10, 20, 30)[it]) }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -205,7 +205,7 @@ fun VocabScreen(store: AppStore, speak: (String, Boolean) -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                store.setWordFilter(filter)
+                                store.updateWordFilter(filter)
                                 showFilterList = false
                             }
                             .padding(vertical = 8.dp),

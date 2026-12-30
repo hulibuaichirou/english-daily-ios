@@ -115,7 +115,7 @@ class AppStore(private val context: Context) {
             return count
         }
 
-    fun setMode(value: StudyMode) {
+    fun updateMode(value: StudyMode) {
         mode = value
         prefs.edit().putString("studyMode", value.name).apply()
     }
@@ -175,12 +175,12 @@ class AppStore(private val context: Context) {
             }
         }
 
-    fun setDailyNewCount(value: Int) {
+    fun updateDailyNewCount(value: Int) {
         dailyNewCount = value
         prefs.edit().putInt("dailyNewCount", value).apply()
     }
 
-    fun setWordFilter(value: WordFilter) {
+    fun updateWordFilter(value: WordFilter) {
         wordFilter = value
         prefs.edit().putString("wordFilter", value.name).apply()
     }
