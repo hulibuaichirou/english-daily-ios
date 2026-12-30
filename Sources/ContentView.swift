@@ -93,7 +93,7 @@ struct HomeView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
             }
-            .navigationTitle("日常口语")
+            .navigationTitle("HI说英语")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 if lessonID == nil { lessonID = store.nextLesson.id }
@@ -185,7 +185,7 @@ struct SettingsView: View {
                         Label("在线查词", systemImage: "magnifyingglass")
                     }
                     AboutDataSources()
-                    LabeledContent("版本", value: "2.1.1")
+                    LabeledContent("版本", value: "2.1.2")
                 }
             }
             .navigationTitle("设置")
