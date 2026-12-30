@@ -114,6 +114,7 @@ enum WordFilter: String, CaseIterable, Identifiable {
 final class WordStore: NSObject, ObservableObject {
     @Published var words: [VocabWord] = []          // 已下载的完整词库（空 = 还没下载）
     @Published var isDownloading = false
+    @Published var isLoadingCache = false           // 启动时正在读本地缓存词库（自动同步要等它读完再判断）
     @Published var downloadFraction: Double? = nil  // 0-1，未知总量时为 nil
     @Published var statusMessage = ""
     @Published var dailyNewCount: Int {
@@ -131,6 +132,8 @@ final class WordStore: NSObject, ObservableObject {
     }
 
     private var usingPrimaryURL = true
+    /// 下载结束回调（自动同步用）：true=下载成功，false=两个地址都失败。只调用一次。
+    private var downloadCompletion: ((Bool) -> Void)?
     private lazy var session: URLSession = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
 
     private static let primaryURL = "https://cdn.jsdelivr.net/gh/cd155/collins-vocabulary@master/lists/collins.json"
@@ -165,10 +168,20 @@ final class WordStore: NSObject, ObservableObject {
         words.isEmpty ? StarterWords.all : words
     }
 
-    func downloadLibrary() {
-        guard !isDownloading else { return }
+    func downloadLibrary(completion: ((Bool) -> Void)? = nil) {
+        guard !isDownloading else {
+            completion?(isLibraryDownloaded)
+            return
+        }
+        downloadCompletion = completion
         usingPrimaryURL = true
         startDownload(urlString: Self.primaryURL)
+    }
+
+    private func finishDownload(success: Bool) {
+        let completion = downloadCompletion
+        downloadCompletion = nil
+        completion?(success)
     }
 
     private func startDownload(urlString: String) {
@@ -184,10 +197,12 @@ final class WordStore: NSObject, ObservableObject {
     private func loadCachedLibrary() {
         let url = cacheFileURL
         guard FileManager.default.fileExists(atPath: url.path) else { return }
+        isLoadingCache = true
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let data = try? Data(contentsOf: url),
-                  let parsed = Self.parseLibrary(data) else { return }
+            let parsed = (try? Data(contentsOf: url)).flatMap { Self.parseLibrary($0) }
             DispatchQueue.main.async {
+                self.isLoadingCache = false
+                guard let parsed = parsed else { return }
                 self.words = parsed
                 self.statusMessage = "词库已缓存，共 \(parsed.count) 个单词，离线可用。"
             }
@@ -313,6 +328,7 @@ extension WordStore: URLSessionDownloadDelegate {
             self.isDownloading = false
             self.downloadFraction = nil
             self.statusMessage = "词库下载完成，共 \(parsed.count) 个单词，已缓存，离线也能背。"
+            self.finishDownload(success: true)
         }
     }
 
@@ -333,6 +349,7 @@ extension WordStore: URLSessionDownloadDelegate {
                 self.isDownloading = false
                 self.downloadFraction = nil
                 self.statusMessage = "词库下载失败，请检查网络后点「重新下载」。没下载也能先背内置起步词表。"
+                self.finishDownload(success: false)
             }
         }
     }
