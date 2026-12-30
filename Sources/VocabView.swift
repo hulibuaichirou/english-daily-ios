@@ -1,9 +1,9 @@
 import SwiftUI
 
 enum VocabMode: String, CaseIterable, Identifiable {
-    case card = "卡片学习"
+    case card = "卡片"
     case quiz = "四选一"
-    case spelling = "拼写填写"
+    case spelling = "拼写"
     var id: String { rawValue }
 }
 
@@ -34,10 +34,9 @@ struct VocabView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    statsSection
-                    librarySection
-                    settingsSection
+                VStack(alignment: .leading, spacing: 20) {
+                    // 先背词：方式选择 + 学习区在最上面，
+                    // 统计、词库和设置收在下面，不挡第一眼。
                     Picker("背词方式", selection: $mode) {
                         ForEach(VocabMode.allCases) { item in
                             Text(item.rawValue).tag(item)
@@ -47,7 +46,11 @@ struct VocabView: View {
                     .onChange(of: mode) { _ in resetCurrentState() }
 
                     sessionSection
-                    AboutDataSources()
+
+                    Divider()
+                    statsSection
+                    librarySection
+                    settingsSection
                 }
                 .padding(20)
             }
@@ -186,15 +189,19 @@ struct VocabView: View {
                     Text("开始背单词")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 10)
                 }
                 .buttonStyle(.borderedProminent)
             }
         } else if let word = current {
             VStack(alignment: .leading, spacing: 16) {
-                Text("第 \(index + 1) / \(queue.count) 个")
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("今日已背 \(index) / \(queue.count) 个")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                    ProgressView(value: Double(index), total: Double(max(queue.count, 1)))
+                        .tint(.brandTeal)
+                }
                 switch mode {
                 case .card: cardBody(word)
                 case .quiz: quizBody(word)
@@ -213,17 +220,10 @@ struct VocabView: View {
     }
 
     private func wordHeader(_ word: VocabWord, showTranslation: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(word.word)
-                    .font(.system(size: 40, weight: .bold))
-                Button {
-                    Speech.shared.speak(word.word)
-                } label: {
-                    Image(systemName: "speaker.wave.2.fill")
-                        .font(.title3)
-                }
-            }
+        VStack(spacing: 10) {
+            Text(word.word)
+                .font(.system(size: 46, weight: .bold))
+                .multilineTextAlignment(.center)
             HStack(spacing: 10) {
                 if !word.phonetic.isEmpty {
                     Text("/\(word.phonetic)/")
@@ -235,10 +235,22 @@ struct VocabView: View {
             }
             if showTranslation {
                 Text(word.translation)
-                    .font(.title3)
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            Button {
+                Speech.shared.speak(word.word)
+            } label: {
+                Label("听发音", systemImage: "speaker.wave.2.fill")
+                    .font(.headline)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 8)
+            }
+            .buttonStyle(.bordered)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
     }
 
     private func cardBody(_ word: VocabWord) -> some View {
@@ -248,13 +260,12 @@ struct VocabView: View {
                 Button {
                     answer(word, known: false)
                 } label: {
-                    Text("不认识")
+                    Text("记不住")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 10)
                 }
                 .buttonStyle(.bordered)
-                .tint(.red)
 
                 Button {
                     answer(word, known: true)
@@ -262,10 +273,9 @@ struct VocabView: View {
                     Text("认识")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 10)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.green)
             }
         }
     }
@@ -282,6 +292,7 @@ struct VocabView: View {
                 } label: {
                     HStack {
                         Text(option)
+                            .font(.system(size: 18))
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
@@ -316,7 +327,7 @@ struct VocabView: View {
                     Text(index + 1 >= queue.count ? "完成" : "下一个")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 10)
                 }
                 .buttonStyle(.borderedProminent)
             }
@@ -341,32 +352,36 @@ struct VocabView: View {
     private func spellingBody(_ word: VocabWord) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(word.translation)
-                .font(.system(size: 30, weight: .bold))
+                .font(.system(size: 29, weight: .bold))
+                .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
             Text("把这个意思的英文单词填出来：")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
 
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(.secondarySystemBackground))
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(spellingFocused ? Color.accentColor : Color(.separator),
-                            lineWidth: spellingFocused ? 2 : 1)
-                WordField(
-                    text: $spellingText,
-                    state: spellingState,
-                    isFocused: spellingFocused,
-                    onBegin: {
-                        spellingFocused = true
-                        if spellingState == .wrong { spellingState = .pending }
-                    },
-                    onCommit: { judgeSpelling(word) },
-                    onDeleteBackward: {}
-                )
-                .padding(.horizontal, 8)
+            // 无背景色：单词直接写在页面底色上，只保留底部横线。
+            VStack(spacing: 0) {
+                    WordField(
+                        text: $spellingText,
+                        state: spellingState,
+                        isFocused: spellingFocused,
+                        onBegin: {
+                            spellingFocused = true
+                            if spellingState == .wrong { spellingState = .pending }
+                        },
+                        onCommit: { judgeSpelling(word) },
+                        onDeleteBackward: {}
+                    )
+                    .padding(.horizontal, 8)
+                RoundedRectangle(cornerRadius: 2)
+                        .fill(spellingState == .correct ? Color.green
+                              : spellingState == .wrong ? Color.red
+                              : spellingFocused ? Color.brandTeal : Color(.separator))
+                    .frame(height: 3)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 8)
             }
-            .frame(height: 56)
+            .frame(height: 64)
 
             if spellingState == .correct {
                 HStack(spacing: 8) {
@@ -413,7 +428,7 @@ struct VocabView: View {
                     Text(index + 1 >= queue.count ? "完成" : "下一个")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 10)
                 }
                 .buttonStyle(.borderedProminent)
             } else {
@@ -423,7 +438,7 @@ struct VocabView: View {
                     Text("检查")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 10)
                 }
                 .buttonStyle(.borderedProminent)
             }
@@ -550,9 +565,6 @@ struct AboutDataSources: View {
         }
         .font(.caption)
         .foregroundColor(.secondary)
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(14)
     }
 }

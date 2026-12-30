@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.1"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "2.1.1"
+    CURRENT_PROJECT_VERSION: "4"
 targets:
   EnglishDaily:
     type: application
@@ -16,14 +16,18 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: Sources
-    resources:
+      # XcodeGen 没有 target 级 resources: 键（写了会被静默忽略，图标就进不了包，
+      # 桌面显示白色网格占位图）。资源目录必须放进 sources，
+      # 并显式指定进 Resources build phase，actool 才会编译 AppIcon。
       - path: Assets.xcassets
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.huli.englishdaily
         PRODUCT_NAME: EnglishDaily
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleIconName: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: "日常口语"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

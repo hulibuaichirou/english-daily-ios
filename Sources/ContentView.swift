@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// 品牌色：沿用图标的深青，橙色只作少量点缀。
+extension Color {
+    static let brandTeal = Color(red: 0.0, green: 0.42, blue: 0.45)
+    static let brandOrange = Color(red: 0.95, green: 0.5, blue: 0.15)
+}
+
 struct ContentView: View {
     @EnvironmentObject var store: Store
 
@@ -14,16 +20,17 @@ struct ContentView: View {
             WrongBookView()
                 .tabItem { Label("错句本", systemImage: "book.closed") }
                 .badge(store.wrongIDs.count)
-            DictionaryView()
-                .tabItem { Label("查词", systemImage: "magnifyingglass") }
+            SettingsView()
+                .tabItem { Label("设置", systemImage: "gearshape.fill") }
         }
+        .tint(.brandTeal)
     }
 }
 
+/// 首页就是练习：打开第一眼是题目，顶部只有一行小标题，
+/// 统计和联网同步都在「设置」里，不挤占练习区。
 struct HomeView: View {
     @EnvironmentObject var store: Store
-    @EnvironmentObject var wordStore: WordStore
-    @EnvironmentObject var syncManager: SyncManager
     @State private var lessonID: Int? = nil
 
     private var lesson: Lesson {
@@ -37,60 +44,54 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("今日练习")
-                                .font(.headline)
-                            Text("第 \(lesson.id) 课 · \(lesson.title)（\(lesson.scene)）")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        Text("已完成 \(store.completedLessons.count)/\(CourseData.lessons.count) 课")
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                    }
-                    Picker("练习量", selection: $store.mode) {
-                        ForEach(StudyMode.allCases) { mode in
-                            Text(mode == .light ? "轻量（上班日）" : "完整（休息日）").tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    Text(store.mode == .light ? "轻量版每课只练前 4 句，上班日也不断线。" : "完整版每课练全部 8 句，休息日多学一点。")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    // 内容量统计：一眼看到有多少可学
-                    HStack(spacing: 8) {
-                        homeStat(title: "词库", value: "\(wordStore.sourceWords.count)词")
-                        homeStat(title: "已学单词", value: "\(wordStore.learnedCount)")
-                        homeStat(title: "待复习", value: "\(wordStore.dueCount)")
-                        homeStat(title: "在线句缓存", value: "\(store.onlineSentences.count)句")
-                        homeStat(title: "连续打卡", value: "\(store.streak)天")
-                    }
-                    syncCard
+                HStack {
+                    Text("第 \(lesson.id) 课 · \(lesson.title)")
+                        .font(.subheadline.bold())
+                        .foregroundColor(.brandTeal)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.brandTeal.opacity(0.12))
+                        .clipShape(Capsule())
+                    Spacer()
+                    Label("连续 \(store.streak) 天", systemImage: "flame.fill")
+                        .font(.footnote.bold())
+                        .foregroundColor(.brandOrange)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.brandOrange.opacity(0.12))
+                        .clipShape(Capsule())
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                .padding(.bottom, 2)
+
+                PracticeView(
+                    title: "第 \(lesson.id) 课 · \(lesson.title)",
+                    sentences: Array(lesson.sentences.prefix(store.mode.sentenceLimit)),
+                    lesson: lesson,
+                    compactHeader: true
+                )
+                .id("home-\(lesson.id)-\(store.mode.rawValue)")
+
+                Divider()
+                HStack(spacing: 20) {
                     NavigationLink {
                         OnlineSentencesView()
                     } label: {
-                        Label("在线句子：联网拉新句练习（已缓存 \(store.onlineSentences.count) 句）", systemImage: "globe")
+                        Label("在线句子", systemImage: "globe")
                             .font(.subheadline.bold())
                     }
-                    if store.completedLessons.contains(lesson.id) && store.completedLessons.count < CourseData.lessons.count {
-                        Button("这一课完成了，去下一课：\(store.nextLesson.title)") {
+                    Spacer()
+                    if store.completedLessons.contains(lesson.id)
+                        && store.completedLessons.count < CourseData.lessons.count {
+                        Button("去下一课") {
                             lessonID = store.nextLesson.id
                         }
                         .font(.subheadline.bold())
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 12)
-
-                PracticeView(
-                    title: "第 \(lesson.id) 课 · \(lesson.title)",
-                    sentences: Array(lesson.sentences.prefix(store.mode.sentenceLimit)),
-                    lesson: lesson
-                )
-                .id("home-\(lesson.id)-\(store.mode.rawValue)")
+                .padding(.vertical, 10)
             }
             .navigationTitle("日常口语")
             .navigationBarTitleDisplayMode(.inline)
@@ -99,47 +100,96 @@ struct HomeView: View {
             }
         }
     }
+}
 
-    /// 在线同步状态卡：app 自动联网同步，这里一眼看到状态，也可手动立即同步。
-    private var syncCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: syncManager.isOnline ? "wifi" : "wifi.slash")
-                    .foregroundColor(syncManager.isOnline ? .green : .orange)
-                Text(syncManager.isOnline ? "在线同步：已联网，自动同步" : "在线同步：当前离线")
-                    .font(.subheadline.bold())
-                Spacer()
-                if syncManager.isSyncing {
-                    ProgressView()
+/// 设置：联网同步、内容统计、练习量、查词入口都在这里，
+/// 不打扰首页练习。自动同步逻辑不变，只是界面搬到这里。
+struct SettingsView: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var wordStore: WordStore
+    @EnvironmentObject var syncManager: SyncManager
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("联网同步") {
+                    LabeledContent("在线状态") {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(syncManager.isOnline ? Color.green : Color.orange)
+                                .frame(width: 9, height: 9)
+                            Text(syncManager.isOnline ? "已联网" : "离线")
+                            if syncManager.isSyncing {
+                                ProgressView()
+                            }
+                        }
+                    }
+                    LabeledContent("词库", value: wordStore.isLibraryDownloaded
+                                   ? "\(wordStore.words.count.formatted()) 词"
+                                   : "还没下载")
+                    LabeledContent("在线句子", value: "已缓存 \(store.onlineSentences.count) 句")
+                    LabeledContent("上次同步", value: lastSyncText)
+                    if syncManager.isSyncing, wordStore.isDownloading,
+                       let fraction = wordStore.downloadFraction {
+                        ProgressView(value: fraction) {
+                            Text("正在下载词库… \(Int(fraction * 100))%")
+                                .font(.subheadline)
+                        }
+                    }
+                    if !syncManager.syncMessage.isEmpty {
+                        Text(syncManager.syncMessage)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                    Button {
+                        syncManager.syncNow()
+                    } label: {
+                        Text("立即同步")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .disabled(syncManager.isSyncing)
                 }
-                Button("立即同步") {
-                    syncManager.syncNow()
+
+                Section("学习") {
+                    Picker("每日新词", selection: $wordStore.dailyNewCount) {
+                        Text("10 个").tag(10)
+                        Text("20 个").tag(20)
+                        Text("30 个").tag(30)
+                    }
+                    Picker("练习量", selection: $store.mode) {
+                        ForEach(StudyMode.allCases) { mode in
+                            Text(mode == .light ? "轻量（上班日）" : "完整（休息日）").tag(mode)
+                        }
+                    }
+                    Text(store.mode == .light
+                         ? "轻量版每课只练前 4 句，上班日也不断线。"
+                         : "完整版每课练全部 8 句，休息日多学一点。")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 }
-                .font(.subheadline.bold())
-                .buttonStyle(.bordered)
-                .disabled(syncManager.isSyncing)
+
+                Section("内容与进度") {
+                    LabeledContent("词库总数", value: "\(wordStore.sourceWords.count) 词")
+                    LabeledContent("已学单词", value: "\(wordStore.learnedCount)")
+                    LabeledContent("今日待复习", value: "\(wordStore.dueCount)")
+                    LabeledContent("已掌握", value: "\(wordStore.masteredCount)")
+                    LabeledContent("已完成课程", value: "\(store.completedLessons.count) / \(CourseData.lessons.count) 课")
+                    LabeledContent("连续打卡", value: "\(store.streak) 天")
+                }
+
+                Section("其他") {
+                    NavigationLink {
+                        DictionaryView(embedded: true)
+                    } label: {
+                        Label("在线查词", systemImage: "magnifyingglass")
+                    }
+                    AboutDataSources()
+                    LabeledContent("版本", value: "2.1.1")
+                }
             }
-            Text(wordStore.isLibraryDownloaded
-                 ? "词库：已下载 \(wordStore.words.count) 词，离线可背"
-                 : "词库：还没下载，联网后会自动下载")
-                .font(.caption)
-                .foregroundColor(.secondary)
-            Text("在线句缓存：\(store.onlineSentences.count) 句（少于 100 句会自动补拉）· 上次同步：\(lastSyncText)")
-                .font(.caption)
-                .foregroundColor(.secondary)
-            if syncManager.isSyncing, wordStore.isDownloading, let fraction = wordStore.downloadFraction {
-                ProgressView(value: fraction)
-            }
-            if !syncManager.syncMessage.isEmpty {
-                Text(syncManager.syncMessage)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            .navigationTitle("设置")
         }
-        .padding(12)
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(12)
     }
 
     private var lastSyncText: String {
@@ -148,22 +198,6 @@ struct HomeView: View {
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = "M月d日 HH:mm"
         return formatter.string(from: date)
-    }
-
-    private func homeStat(title: String, value: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.subheadline.bold())
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(title)
-                .font(.caption2)
-                .foregroundColor(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(10)
     }
 }
 
@@ -179,7 +213,7 @@ struct CourseListView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "globe")
-                                .foregroundColor(.accentColor)
+                                .foregroundColor(.brandTeal)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("在线句子（联网拉新句）")
                                     .font(.body)
@@ -191,33 +225,47 @@ struct CourseListView: View {
                         .padding(.vertical, 4)
                     }
                 }
-                Section("内置课程（30课 · 240句）") {
-                ForEach(CourseData.lessons) { lesson in
-                NavigationLink {
-                    PracticeView(
-                        title: "第 \(lesson.id) 课 · \(lesson.title)",
-                        sentences: Array(lesson.sentences.prefix(store.mode.sentenceLimit)),
-                        lesson: lesson
-                    )
-                    .id("course-\(lesson.id)-\(store.mode.rawValue)")
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: store.completedLessons.contains(lesson.id) ? "checkmark.circle.fill" : "circle")
-                            .foregroundColor(store.completedLessons.contains(lesson.id) ? .green : .secondary)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("第 \(lesson.id) 课 · \(lesson.title)")
-                                .font(.body)
-                            Text("\(lesson.scene) · \(lesson.sentences.count) 句")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                Section("共 30 课 · 每课 8 句") {
+                    ForEach(CourseData.lessons) { lesson in
+                        NavigationLink {
+                            PracticeView(
+                                title: "第 \(lesson.id) 课 · \(lesson.title)",
+                                sentences: Array(lesson.sentences.prefix(store.mode.sentenceLimit)),
+                                lesson: lesson
+                            )
+                            .id("course-\(lesson.id)-\(store.mode.rawValue)")
+                        } label: {
+                            HStack(spacing: 14) {
+                                Text("\(lesson.id)")
+                                    .font(.headline.bold())
+                                    .foregroundColor(.white)
+                                    .frame(width: 38, height: 38)
+                                    .background(Color.brandTeal)
+                                    .clipShape(Circle())
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("第 \(lesson.id) 课  \(lesson.title)")
+                                        .font(.title3.bold())
+                                    Text(lesson.scene)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                if store.completedLessons.contains(lesson.id) {
+                                    Label("已完成", systemImage: "checkmark.circle.fill")
+                                        .font(.subheadline.bold())
+                                        .foregroundColor(.green)
+                                } else {
+                                    Text("\(lesson.sentences.count) 句")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            .padding(.vertical, 6)
                         }
                     }
-                    .padding(.vertical, 4)
-                }
-                }
                 }
             }
-            .navigationTitle("全部课程")
+            .navigationTitle("课程")
         }
     }
 }
@@ -242,6 +290,28 @@ struct WrongBookView: View {
                     .padding()
                 } else {
                     List {
+                        Section("写错的句子，过几天再练") {
+                            ForEach(store.wrongSentences) { sentence in
+                                HStack(alignment: .top, spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(sentence.zh)
+                                            .font(.title3.bold())
+                                        Text(sentence.en)
+                                            .font(.subheadline)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                    Text("待复习")
+                                        .font(.caption.bold())
+                                        .foregroundColor(.brandOrange)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(Color.brandOrange.opacity(0.12))
+                                        .clipShape(Capsule())
+                                }
+                                .padding(.vertical, 6)
+                            }
+                        }
                         Section {
                             NavigationLink {
                                 PracticeView(
@@ -251,19 +321,11 @@ struct WrongBookView: View {
                                 )
                                 .id("wrong-practice")
                             } label: {
-                                Label("开始重练这 \(store.wrongSentences.count) 句", systemImage: "arrow.counterclockwise")
+                                Text("开始复习（\(store.wrongSentences.count) 句）")
                                     .font(.headline)
-                            }
-                        }
-                        Section("错句列表") {
-                            ForEach(store.wrongSentences) { sentence in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(sentence.zh)
-                                    Text(sentence.en)
-                                        .font(.subheadline)
-                                        .foregroundColor(.secondary)
-                                }
-                                .padding(.vertical, 2)
+                                    .foregroundColor(.brandTeal)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
                             }
                         }
                     }

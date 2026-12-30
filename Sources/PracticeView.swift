@@ -76,7 +76,13 @@ struct WordField: UIViewRepresentable {
         field.returnKeyType = .next
         field.keyboardType = .asciiCapable
         field.textAlignment = .center
-        field.font = UIFont.systemFont(ofSize: 22, weight: .bold)
+        let baseFont = UIFont.systemFont(ofSize: 25, weight: .semibold)
+        if let rounded = baseFont.fontDescriptor.withDesign(.rounded) {
+            field.font = UIFont(descriptor: rounded, size: 25)
+        } else {
+            field.font = baseFont
+        }
+        field.tintColor = UIColor(red: 0.0, green: 0.42, blue: 0.45, alpha: 1)
         field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
         return field
     }
@@ -142,6 +148,8 @@ struct PracticeView: View {
     let sentences: [SentenceItem]
     var lesson: Lesson? = nil
     var isWrongPractice: Bool = false
+    /// 首页用：顶部已有一行小标题，这里只显示进度，不重复标题和打卡。
+    var compactHeader: Bool = false
 
     @State private var sentenceIndex = 0
     @State private var inputs: [String] = []
@@ -160,19 +168,31 @@ struct PracticeView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                header
-                if finished {
-                    finishedView
-                } else if let sentence = sentence {
-                    practiceBody(sentence)
-                } else {
-                    Text("这里还没有句子。")
-                        .foregroundColor(.secondary)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    header
+                    if finished {
+                        finishedView
+                    } else if let sentence = sentence {
+                        practiceBody(sentence)
+                            .id("practice-area")
+                    } else {
+                        Text("这里还没有句子。")
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: focusedIndex) { _ in
+                // 键盘弹起/跳空时把题目区滚到可见位置，不被键盘挡住。
+                withAnimation {
+                    proxy.scrollTo("practice-area", anchor: .center)
                 }
             }
-            .padding(20)
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
@@ -180,23 +200,17 @@ struct PracticeView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        HStack {
+            if !compactHeader {
                 Text(title)
                     .font(.title3.bold())
-                Spacer()
-                if !sentences.isEmpty && !finished {
-                    Text("第 \(sentenceIndex + 1) / \(sentences.count) 句")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
             }
-            HStack(spacing: 16) {
-                Label("连续打卡 \(store.streak) 天", systemImage: "flame.fill")
-                Label("错句 \(store.wrongIDs.count) 句", systemImage: "book.closed.fill")
+            Spacer()
+            if !sentences.isEmpty && !finished {
+                Text("第 \(sentenceIndex + 1) / \(sentences.count) 句")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
             }
-            .font(.footnote)
-            .foregroundColor(.secondary)
         }
     }
 
@@ -204,9 +218,10 @@ struct PracticeView: View {
     private func practiceBody(_ sentence: SentenceItem) -> some View {
         // 上方：中文
         Text(sentence.zh)
-            .font(.system(size: 34, weight: .bold))
+            .font(.system(size: 30, weight: .bold))
+            .lineSpacing(4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 8)
+            .padding(.top, 4)
 
         if let source = sentence.sourceName {
             Text(sentence.sourceAuthor.map { "来源：\(source) · 作者 \($0) · CC BY 2.0 FR" } ?? "来源：\(source) · CC BY 2.0 FR")
@@ -216,14 +231,14 @@ struct PracticeView: View {
 
         // 下方：一词一空
         if inputs.count == sentence.words.count {
-            FlowLayout(spacing: 8) {
+            FlowLayout(spacing: 10) {
                 ForEach(Array(sentence.words.enumerated()), id: \.offset) { index, word in
                     wordBox(index: index, word: word)
                 }
                 if !sentence.endPunctuation.isEmpty {
                     Text(sentence.endPunctuation)
-                        .font(.system(size: 24, weight: .bold))
-                        .frame(height: 50)
+                        .font(.system(size: 26, weight: .bold))
+                        .frame(height: 58)
                 }
             }
         }
@@ -268,84 +283,85 @@ struct PracticeView: View {
             .cornerRadius(12)
         }
 
-        // 操作按钮
-        VStack(spacing: 12) {
+        // 操作按钮：听发音 + 检查同一行（效果图），慢速/提示/看答案收成小字一行。
+        VStack(spacing: 14) {
             HStack(spacing: 12) {
                 Button {
                     Speech.shared.speak(sentence.en)
                 } label: {
                     Label("听发音", systemImage: "speaker.wave.2.fill")
+                        .font(.headline)
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
                 }
                 .buttonStyle(.bordered)
 
-                Button {
-                    Speech.shared.speak(sentence.en, slow: true)
-                } label: {
-                    Label("慢速听", systemImage: "tortoise.fill")
-                        .frame(maxWidth: .infinity)
+                if passedCurrent {
+                    Button {
+                        nextSentence()
+                    } label: {
+                        Text(sentenceIndex + 1 >= sentences.count ? "完成" : "下一句")
+                            .font(.title3.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else {
+                    Button {
+                        judgeAll(sentence)
+                    } label: {
+                        Text("检查")
+                            .font(.title3.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
-                .buttonStyle(.bordered)
             }
 
-            HStack(spacing: 12) {
-                Button {
-                    giveHint(sentence)
-                } label: {
-                    Label("提示", systemImage: "lightbulb.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .disabled(passedCurrent)
-
-                Button {
+            HStack(spacing: 24) {
+                Button("慢速听") { Speech.shared.speak(sentence.en, slow: true) }
+                Button("提示") { giveHint(sentence) }
+                    .disabled(passedCurrent)
+                Button(showAnswer ? "收起答案" : "先看一遍") {
                     if !showAnswer { hintUsed = true }
                     showAnswer.toggle()
-                } label: {
-                    Label(showAnswer ? "收起答案" : "先看一遍", systemImage: "eye.fill")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                Spacer()
             }
+            .font(.subheadline)
 
-            if passedCurrent {
-                Button {
-                    nextSentence()
-                } label: {
-                    Text(sentenceIndex + 1 >= sentences.count ? "完成" : "下一句")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-            } else {
-                Button {
-                    judgeAll(sentence)
-                } label: {
-                    Text("检查这一句")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
+            // 今日进度（效果图底部小字 + 进度条）
+            VStack(spacing: 6) {
+                Text("已练 \(sentenceIndex + (passedCurrent ? 1 : 0)) / \(sentences.count) 句")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                ProgressView(value: Double(sentenceIndex + (passedCurrent ? 1 : 0)),
+                             total: Double(max(sentences.count, 1)))
+                    .tint(.brandTeal)
             }
+            .padding(.top, 6)
         }
     }
 
     private func wordBox(index: Int, word: String) -> some View {
-        let width = max(58, CGFloat(word.count) * 15 + 26)
-        return VStack(spacing: 2) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(Color(.secondarySystemBackground))
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(focusedIndex == index ? Color.accentColor : Color(.separator), lineWidth: focusedIndex == index ? 2 : 1)
+        let width = max(74, CGFloat(word.count) * 17 + 32)
+        let state = states.indices.contains(index) ? states[index] : .pending
+        let underlineColor: Color = {
+            switch state {
+            case .correct: return .green
+            case .wrong: return .red
+            case .pending: return focusedIndex == index ? .brandTeal : Color(.separator)
+            }
+        }()
+        // 无背景色：单词直接写在页面底色上，只保留底部横线。
+        return VStack(spacing: 0) {
                 WordField(
                     text: Binding(
                         get: { inputs.indices.contains(index) ? inputs[index] : "" },
                         set: { if inputs.indices.contains(index) { inputs[index] = $0 } }
                     ),
-                    state: states.indices.contains(index) ? states[index] : .pending,
+                    state: state,
                     isFocused: focusedIndex == index,
                     onBegin: {
                         focusedIndex = index
@@ -356,25 +372,15 @@ struct PracticeView: View {
                     onCommit: { judge(index: index) },
                     onDeleteBackward: { focusPrevious(before: index) }
                 )
+                .padding(.horizontal, 6)
+            // 每个空底部一条清楚的下划线：对绿、错红、当前空深青。
+            RoundedRectangle(cornerRadius: 2)
+                .fill(underlineColor)
+                .frame(height: 3)
                 .padding(.horizontal, 4)
-            }
-            .frame(width: width, height: 50)
-
-            Group {
-                if states.indices.contains(index) && states[index] == .correct {
-                    Image(systemName: "checkmark")
-                        .foregroundColor(.green)
-                } else if states.indices.contains(index) && states[index] == .wrong {
-                    Image(systemName: "xmark")
-                        .foregroundColor(.red)
-                } else {
-                    Image(systemName: "checkmark")
-                        .foregroundColor(.clear)
-                }
-            }
-            .font(.caption.bold())
-            .frame(height: 14)
+                .padding(.bottom, 7)
         }
+        .frame(width: width, height: 58)
     }
 
     private var finishedView: some View {

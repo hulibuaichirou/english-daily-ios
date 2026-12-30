@@ -83,7 +83,7 @@ final class OnlineSentenceService {
             throw URLError(.badURL)
         }
         var request = URLRequest(url: url)
-        request.setValue("EnglishDaily/2.1 (personal learning app)", forHTTPHeaderField: "User-Agent")
+        request.setValue("EnglishDaily/2.1.1 (personal learning app)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {

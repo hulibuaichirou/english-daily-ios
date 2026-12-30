@@ -27,17 +27,27 @@ struct DictionaryEntry: Decodable {
 }
 
 struct DictionaryView: View {
+    /// 从「设置」页推入时为 true，不再套一层 NavigationStack。
+    var embedded: Bool = false
     @State private var query = ""
     @State private var entry: DictionaryEntry? = nil
     @State private var message = "输入一个英文单词，联网查音标和释义。课程本身不用联网，离线也能练。"
     @State private var isLoading = false
 
     var body: some View {
-        NavigationStack {
+        if embedded {
+            content
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    private var content: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 10) {
                         TextField("输入英文单词，如 hello", text: $query)
+                            .font(.system(size: 20, weight: .semibold))
                             .textFieldStyle(.roundedBorder)
                             .autocapitalization(.none)
                             .disableAutocorrection(true)
@@ -97,12 +107,11 @@ struct DictionaryView: View {
                         Text(message)
                             .foregroundColor(.secondary)
                     }
-                    AboutDataSources()
                 }
                 .padding(20)
             }
             .navigationTitle("在线查词")
-        }
+            .navigationBarTitleDisplayMode(.inline)
     }
 
     private func search() {
