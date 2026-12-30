@@ -114,3 +114,5 @@ Assets.xcassets/                     app 图标（png + icon-1024.png.b64 文本
 - 版本：2.1
 - Bundle ID：`com.huli.englishdaily`（签名时可改）
 - 显示名：日常口语
+
+- v2.1 图标为气球凹凸感狐狸图标。
